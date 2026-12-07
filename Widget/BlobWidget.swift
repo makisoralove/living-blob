@@ -159,8 +159,8 @@ enum BlobScript {
         }
         return [
             Beat(0.0, "laugh"),
-            Beat(3.6, ending),
-            Beat(7.6, "idle"),
+            Beat(1.6, ending),
+            Beat(4.2, "idle"),
         ]
     }
 
@@ -168,7 +168,7 @@ enum BlobScript {
         var entries: [BlobEntry] = []
         var idleStart = now
         let tap = BlobStore.lastTap()
-        if let last = tap.date, now.timeIntervalSince(last) < 8.0 {
+        if let last = tap.date, now.timeIntervalSince(last) < 4.2 {
             let beats = reaction(last: last, streak: tap.streak)
             var current = beats[0].scene
             for beat in beats {
@@ -185,7 +185,7 @@ enum BlobScript {
             if entries.isEmpty {
                 entries.append(BlobEntry(date: now, scene: current))
             }
-            let after = last.addingTimeInterval(8.1)
+            let after = last.addingTimeInterval(4.3)
             idleStart = after > now ? after : now
         }
         if entries.isEmpty {
@@ -201,10 +201,10 @@ enum BlobScript {
         let night = hour >= 23 || hour < 6
         let pool = night ? nightArcs : arcs
         var out: [BlobEntry] = []
-        var t = start.addingTimeInterval(rng.range(4.0, 10.0))
-        let horizon = now.addingTimeInterval(20.0 * 60.0)
+        var t = start.addingTimeInterval(rng.range(2.0, 4.0))
+        let horizon = now.addingTimeInterval(6.0 * 60.0)
         var lastIndex = -1
-        while t < horizon && out.count < 300 {
+        while t < horizon && out.count < 45 {
             var i = rng.int(pool.count)
             if i == lastIndex {
                 i = (i + 1) % pool.count
@@ -215,8 +215,8 @@ enum BlobScript {
                 t = t.addingTimeInterval(step.secs)
             }
             out.append(BlobEntry(date: t, scene: "idle"))
-            let gapLo = night ? 25.0 : 8.0
-            let gapHi = night ? 70.0 : 30.0
+            let gapLo = night ? 15.0 : 3.0
+            let gapHi = night ? 40.0 : 8.0
             t = t.addingTimeInterval(rng.range(gapLo, gapHi))
         }
         return out
@@ -323,12 +323,32 @@ extension Image {
 // MARK: - Views
 
 enum SceneImages {
+    // Decoded frames of the scene being drawn. Kept for one scene only, so memory stays
+    // well under the widget extension limit while repeated renders of the same scene
+    // (idle, mostly) skip decoding.
+    private static var cachedScene = ""
+    private static var cache: [Int: UIImage] = [:]
+    private static let lock = NSLock()
+
     static func frame(_ scene: String, _ index: Int) -> UIImage? {
+        lock.lock()
+        defer { lock.unlock() }
+        if scene != cachedScene {
+            cache.removeAll()
+            cachedScene = scene
+        }
+        if let hit = cache[index] {
+            return hit
+        }
         let name = String(format: "%02d", index)
-        guard let path = Bundle.main.path(forResource: name, ofType: "jpg", inDirectory: "Loops/" + scene) else {
+        guard let path = Bundle.main.path(forResource: name, ofType: "jpg", inDirectory: "Loops/" + scene),
+              let raw = UIImage(contentsOfFile: path) else {
             return nil
         }
-        return UIImage(contentsOfFile: path)
+        // Force the decode now (once) instead of on every draw.
+        let image = raw.preparingForDisplay() ?? raw
+        cache[index] = image
+        return image
     }
 }
 
