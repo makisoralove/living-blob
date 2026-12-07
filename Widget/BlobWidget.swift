@@ -164,12 +164,42 @@ enum BlobScript {
         ]
     }
 
+    /// Length of one pass of a scene's loop, in seconds.
+    static func loopLength(_ scene: String) -> Double {
+        let info = Scenes.info[scene] ?? SceneInfo(1, 1.0)
+        return Double(info.count) * info.secs
+    }
+
+    /// The loops are driven by the wall clock, so a scene shown at a time that is a whole
+    /// number of loops since 1970 starts from its first frame instead of mid-way.
+    static func aligned(_ date: Date, _ scene: String) -> Date {
+        let p = loopLength(scene)
+        guard p > 0.05 else { return date }
+        let t = date.timeIntervalSince1970
+        return Date(timeIntervalSince1970: (t / p).rounded(.up) * p)
+    }
+
+    /// Duration rounded to whole loops, so a scene ends on its last frame.
+    static func whole(_ secs: Double, _ scene: String) -> Double {
+        let p = loopLength(scene)
+        guard p > 0.05 else { return secs }
+        return max(1.0, (secs / p).rounded()) * p
+    }
+
     static func timeline(now: Date) -> [BlobEntry] {
         var entries: [BlobEntry] = []
         var idleStart = now
         let tap = BlobStore.lastTap()
-        if let last = tap.date, now.timeIntervalSince(last) < 4.2 {
-            let beats = reaction(last: last, streak: tap.streak)
+        var beats: [Beat] = []
+        var reactionEnd = 0.0
+        if let last = tap.date {
+            let raw = reaction(last: last, streak: tap.streak)
+            let ending = raw[1].scene
+            let endAt = aligned(last.addingTimeInterval(1.6), ending).timeIntervalSince(last)
+            reactionEnd = endAt + whole(2.2, ending)
+            beats = [Beat(0.0, raw[0].scene), Beat(endAt, ending), Beat(reactionEnd, "idle")]
+        }
+        if let last = tap.date, now.timeIntervalSince(last) < reactionEnd {
             var current = beats[0].scene
             for beat in beats {
                 let when = last.addingTimeInterval(beat.at)
@@ -185,7 +215,7 @@ enum BlobScript {
             if entries.isEmpty {
                 entries.append(BlobEntry(date: now, scene: current))
             }
-            let after = last.addingTimeInterval(4.3)
+            let after = last.addingTimeInterval(reactionEnd + 0.1)
             idleStart = after > now ? after : now
         }
         if entries.isEmpty {
@@ -211,8 +241,9 @@ enum BlobScript {
             }
             lastIndex = i
             for step in pool[i] {
+                t = aligned(t, step.scene)
                 out.append(BlobEntry(date: t, scene: step.scene))
-                t = t.addingTimeInterval(step.secs)
+                t = t.addingTimeInterval(whole(step.secs, step.scene))
             }
             out.append(BlobEntry(date: t, scene: "idle"))
             let gapLo = night ? 15.0 : 3.0
