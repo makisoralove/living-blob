@@ -1,14 +1,17 @@
 //
 //  BlobWidget.swift
-//  Living Blob widget (iOS 17+, interactive)
+//  Living Blob widget (iOS 26.1+ for smooth loops, iOS 17+ for taps)
 //
-//  The widget shows pre-drawn poses of the blob. Tapping it runs TickleIntent, which
-//  stores the tap; the timeline provider then builds a short reaction (laughing,
-//  running away, then happy / miffed / rarely angry) followed by his own little
-//  stories (reaching for the bulb, fishing, spray camouflage ...).
+//  The widget plays short pre-drawn animation loops of the blob (frames recorded from
+//  the web version). Tapping it runs TickleIntent, which stores the tap; the timeline
+//  provider then builds a reaction (laughing, then happy / miffed / rarely angry)
+//  followed by his own little stories (reaching for the bulb, fishing, spray ...).
+//
+//  Loop playback uses ClockHandKit (see THIRD_PARTY_NOTICES.md and ArcFramePlayer below).
 //
 
 import AppIntents
+import ClockHandKit
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -86,22 +89,22 @@ struct Rng {
 // MARK: - What the blob does
 
 struct Step {
-    let pose: String
+    let scene: String
     let secs: Double
 
-    init(_ pose: String, _ secs: Double) {
-        self.pose = pose
+    init(_ scene: String, _ secs: Double) {
+        self.scene = scene
         self.secs = secs
     }
 }
 
 struct Beat {
     let at: Double
-    let pose: String
+    let scene: String
 
-    init(_ at: Double, _ pose: String) {
+    init(_ at: Double, _ scene: String) {
         self.at = at
-        self.pose = pose
+        self.scene = scene
     }
 }
 
@@ -110,22 +113,22 @@ enum BlobScript {
 
     /// Little stories he acts out on his own.
     static let arcs: [[Step]] = [
-        [Step("reach", 1.8), Step("angry", 3.0), Step("idle", 1.5)],
-        [Step("reach", 1.8), Step("reach", 1.5), Step("angry", 3.0)],
-        [Step("mirror", 3.0), Step("fishing", 4.0), Step("catch", 3.0), Step("drink", 3.0), Step("joy", 2.5)],
-        [Step("fishing", 4.0), Step("catch", 3.0), Step("joy", 2.5)],
-        [Step("eat", 3.5), Step("slip", 2.5), Step("angry", 2.5)],
-        [Step("hold", 3.5), Step("joy", 2.5)],
-        [Step("hold_cheese", 3.5), Step("idle", 1.5)],
-        [Step("spray", 2.5), Step("camo", 5.0), Step("tent", 3.5), Step("idle", 1.5)],
-        [Step("toss", 2.5), Step("joy", 2.5)],
-        [Step("push", 3.0), Step("joy", 2.5)],
-        [Step("wave", 2.5)],
+        [Step("reach", 4.5), Step("angry", 3.0), Step("idle", 1.5)],
+        [Step("reach", 3.5), Step("miffed", 3.0)],
+        [Step("mirror", 3.5), Step("fishing", 4.5), Step("catch", 3.0), Step("drink", 3.5), Step("joy", 3.0)],
+        [Step("fishing", 4.5), Step("catch", 3.0), Step("joy", 3.0)],
+        [Step("eat", 3.5), Step("slip", 2.5), Step("angry", 3.0)],
+        [Step("hold", 3.5), Step("joy", 3.0)],
+        [Step("hold_cheese", 3.5), Step("idle", 2.0)],
+        [Step("spray", 3.0), Step("camo", 5.0), Step("tent", 3.8), Step("idle", 2.0)],
+        [Step("toss", 2.5), Step("joy", 3.0)],
+        [Step("push", 3.5), Step("joy", 3.0)],
+        [Step("wave", 3.0)],
         [Step("yawn", 2.5)],
         [Step("stretch", 2.5)],
-        [Step("think", 3.5), Step("idle_l", 2.0)],
+        [Step("think", 3.5), Step("idle_l", 2.5)],
         [Step("think2", 3.5)],
-        [Step("idle_l", 3.0), Step("idle", 3.0)],
+        [Step("idle_l", 4.0), Step("idle", 3.0)],
     ]
 
     /// Quiet things for the night.
@@ -136,62 +139,57 @@ enum BlobScript {
         [Step("idle_l", 5.0), Step("yawn", 3.0)],
     ]
 
-    /// Reaction to a tap, as poses at offsets (seconds) from the tap.
+    /// Reaction to a tap, as scenes at offsets (seconds) from the tap.
     static func reaction(last: Date, streak: Int) -> [Beat] {
         var rng = Rng(seed: UInt64(last.timeIntervalSince1970 * 10))
-        var beats: [Beat] = [
-            Beat(0.0, "laugh_a"), Beat(0.5, "laugh_b"), Beat(1.0, "laugh_c"),
-            Beat(1.5, "laugh_a"), Beat(2.0, "laugh_b"),
-            Beat(2.5, "dodge_a"), Beat(2.9, "dodge_b"), Beat(3.3, "dodge_c"),
-        ]
         let roll = rng.int(10)
         let ending: String
         if streak >= 6 {
-            ending = "angry_r"
+            ending = "angry"
         } else if streak >= 3 {
             if roll == 9 {
-                ending = "angry_r"
+                ending = "angry"
             } else if roll < 3 {
-                ending = "joy_r"
+                ending = "joy"
             } else {
-                ending = "miffed_r"
+                ending = "miffed"
             }
         } else {
-            ending = roll < 7 ? "joy_r" : "miffed_r"
+            ending = roll < 7 ? "joy" : "miffed"
         }
-        beats.append(Beat(3.8, ending))
-        beats.append(Beat(7.0, "walk_a"))
-        beats.append(Beat(7.5, "walk_b"))
-        beats.append(Beat(8.0, "idle"))
-        return beats
+        return [
+            Beat(0.0, "laugh"),
+            Beat(3.6, ending),
+            Beat(7.6, "idle"),
+        ]
     }
 
     static func timeline(now: Date) -> [BlobEntry] {
         var entries: [BlobEntry] = []
         var idleStart = now
         let tap = BlobStore.lastTap()
-        if let last = tap.date, now.timeIntervalSince(last) < 8.4 {
+        if let last = tap.date, now.timeIntervalSince(last) < 8.0 {
             let beats = reaction(last: last, streak: tap.streak)
-            var current = beats[0].pose
+            var current = beats[0].scene
             for beat in beats {
                 let when = last.addingTimeInterval(beat.at)
                 if when <= now {
-                    current = beat.pose
+                    current = beat.scene
                 } else {
                     if entries.isEmpty {
-                        entries.append(BlobEntry(date: now, pose: current))
+                        entries.append(BlobEntry(date: now, scene: current))
                     }
-                    entries.append(BlobEntry(date: when, pose: beat.pose))
+                    entries.append(BlobEntry(date: when, scene: beat.scene))
                 }
             }
             if entries.isEmpty {
-                entries.append(BlobEntry(date: now, pose: current))
+                entries.append(BlobEntry(date: now, scene: current))
             }
-            let after = last.addingTimeInterval(8.5)
+            let after = last.addingTimeInterval(8.1)
             idleStart = after > now ? after : now
         }
         if entries.isEmpty {
-            entries.append(BlobEntry(date: now, pose: "idle"))
+            entries.append(BlobEntry(date: now, scene: "idle"))
         }
         entries.append(contentsOf: idleEntries(from: idleStart, now: now))
         return entries
@@ -213,10 +211,10 @@ enum BlobScript {
             }
             lastIndex = i
             for step in pool[i] {
-                out.append(BlobEntry(date: t, pose: step.pose))
+                out.append(BlobEntry(date: t, scene: step.scene))
                 t = t.addingTimeInterval(step.secs)
             }
-            out.append(BlobEntry(date: t, pose: "idle"))
+            out.append(BlobEntry(date: t, scene: "idle"))
             let gapLo = night ? 25.0 : 8.0
             let gapHi = night ? 70.0 : 30.0
             t = t.addingTimeInterval(rng.range(gapLo, gapHi))
@@ -229,16 +227,16 @@ enum BlobScript {
 
 struct BlobEntry: TimelineEntry {
     let date: Date
-    let pose: String
+    let scene: String
 }
 
 struct BlobProvider: TimelineProvider {
     func placeholder(in context: Context) -> BlobEntry {
-        BlobEntry(date: Date(), pose: "idle")
+        BlobEntry(date: Date(), scene: "idle")
     }
 
     func getSnapshot(in context: Context, completion: @escaping (BlobEntry) -> Void) {
-        completion(BlobEntry(date: Date(), pose: "joy"))
+        completion(BlobEntry(date: Date(), scene: "joy"))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BlobEntry>) -> Void) {
@@ -247,14 +245,126 @@ struct BlobProvider: TimelineProvider {
     }
 }
 
-// MARK: - View
+// MARK: - Playing a loop of frames inside a widget
+//
+// WidgetKit renders a static snapshot, but its private clock-hand rotation effect (used by
+// Apple's Clock widget) keeps rotating a view by the current time. ClockHandKit rebuilds
+// that effect for iOS 26.1+. Each frame is masked by an arc of a huge circle; the arcs of
+// all frames tile 360 degrees, each sized by the frame's duration, and rotating the masks
+// once per loop shows one frame at a time. Technique from giljihun/KeyringWidget (MIT),
+// as used in hhowell116/gif-widget (MIT).
 
-enum PoseImage {
-    static func load(_ name: String) -> UIImage? {
-        guard let path = Bundle.main.path(forResource: name, ofType: "jpg", inDirectory: "Poses") else {
+struct ArcShape: Shape {
+    let startAngle: Double
+    let endAngle: Double
+    let radius: Double
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addArc(
+            center: CGPoint(x: rect.midX, y: rect.midY),
+            radius: radius,
+            startAngle: .degrees(startAngle),
+            endAngle: .degrees(endAngle),
+            clockwise: false
+        )
+        return path
+    }
+}
+
+struct ArcFramePlayer<Frame: View>: View {
+    let durations: [Double]
+    @ViewBuilder let content: (Int) -> Frame
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let height = geo.size.height
+            let span = max(width, height)
+            let radius = Double(span) * 50
+            let total = max(durations.reduce(0, +), 0.05)
+            let starts = durations.reduce(into: [0.0]) { $0.append($0.last! + $1) }
+
+            ZStack {
+                ForEach(durations.indices, id: \.self) { i in
+                    let startAngle = starts[i] / total * 360
+                    let endAngle = starts[i + 1] / total * 360
+
+                    content(i)
+                        .frame(width: width, height: height)
+                        .clipped()
+                        .mask(
+                            ArcShape(startAngle: -endAngle, endAngle: -startAngle, radius: radius)
+                                .stroke(style: StrokeStyle(lineWidth: span * 1.5, lineCap: .butt))
+                                .frame(width: width, height: height)
+                                .clockHandRotationEffect(period: .custom(total))
+                                .offset(y: radius)
+                        )
+                }
+            }
+            .frame(width: width, height: height)
+            .clipped()
+        }
+    }
+}
+
+extension Image {
+    /// Keeps the picture in full colour when the Home Screen uses tinted or clear widgets.
+    @ViewBuilder
+    func fullColorInWidget() -> some View {
+        if #available(iOS 18.0, *) {
+            self.widgetAccentedRenderingMode(.fullColor)
+        } else {
+            self
+        }
+    }
+}
+
+// MARK: - Views
+
+enum SceneImages {
+    static func frame(_ scene: String, _ index: Int) -> UIImage? {
+        let name = String(format: "%02d", index)
+        guard let path = Bundle.main.path(forResource: name, ofType: "jpg", inDirectory: "Loops/" + scene) else {
             return nil
         }
         return UIImage(contentsOfFile: path)
+    }
+}
+
+struct SceneFrame: View {
+    let scene: String
+    let index: Int
+
+    var body: some View {
+        if let ui = SceneImages.frame(scene, index) {
+            Image(uiImage: ui)
+                .resizable()
+                .interpolation(.high)
+                .fullColorInWidget()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+        } else {
+            Color(red: 0.22, green: 0.22, blue: 0.23)
+        }
+    }
+}
+
+struct SceneView: View {
+    let scene: String
+
+    var body: some View {
+        let info = Scenes.info[scene] ?? SceneInfo(1, 1.0)
+        ZStack {
+            // Underlay: if the loop masks render empty on some iOS build, a still frame shows.
+            SceneFrame(scene: scene, index: 0)
+            if info.count > 1 {
+                ArcFramePlayer(durations: Array(repeating: info.secs, count: info.count)) { i in
+                    SceneFrame(scene: scene, index: i)
+                }
+            }
+        }
     }
 }
 
@@ -262,21 +372,14 @@ struct BlobView: View {
     let entry: BlobEntry
 
     var body: some View {
-        Button(intent: TickleIntent()) {
-            Color.clear
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .containerBackground(for: .widget) {
-            ZStack {
-                Color(red: 0.22, green: 0.22, blue: 0.23)
-                if let ui = PoseImage.load(entry.pose) {
-                    Image(uiImage: ui)
-                        .resizable()
-                        .scaledToFill()
-                }
+        ZStack {
+            SceneView(scene: entry.scene)
+            Button(intent: TickleIntent()) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
     }
 }
@@ -287,11 +390,13 @@ struct BlobWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: BlobScript.kind, provider: BlobProvider()) { entry in
             BlobView(entry: entry)
+                .containerBackground(for: .widget) { Color(red: 0.22, green: 0.22, blue: 0.23) }
         }
         .configurationDisplayName("Living Blob")
         .description("A little blob that lives on your Home Screen. Tap to tickle him.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
+        .containerBackgroundRemovable(false)
     }
 }
 

@@ -14,9 +14,15 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select newest Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $XC"
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
 
       - name: Tool versions
         run: |
@@ -39,7 +45,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+            build | tee build.log | grep -E "error:|warning: .*ClockHand|BUILD (SUCCEEDED|FAILED)" || true
           test -d build/Build/Products/Release-iphoneos/LivingBlob.app
 
       - name: Package IPA
@@ -51,7 +57,7 @@ jobs:
           zip -qry LivingBlob.ipa Payload
           unzip -l LivingBlob.ipa | tee ipa-contents.txt | tail -n 3
           grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/LivingBlobWidget$" ipa-contents.txt
-          grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/Poses/idle.jpg$" ipa-contents.txt
+          grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/Loops/idle/00.jpg$" ipa-contents.txt
           grep -q "Payload/LivingBlob.app/Web/pet.html$" ipa-contents.txt
 
       - name: Upload IPA artifact

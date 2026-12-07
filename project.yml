@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.3.0"
+    CURRENT_PROJECT_VERSION: "3"
     TARGETED_DEVICE_FAMILY: "1"
     # Unsigned build; Sideloadly signs it with your own Apple ID.
     CODE_SIGN_STYLE: Manual
@@ -19,6 +19,11 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGNING_ALLOWED: "NO"
     DEVELOPMENT_TEAM: ""
+
+packages:
+  ClockHandKit:
+    url: https://github.com/giljihun/ClockHandKit
+    from: 0.1.2
 
 targets:
   LivingBlob:
@@ -50,7 +55,7 @@ targets:
     platform: iOS
     sources:
       - Widget
-      - path: Poses
+      - path: Loops
         type: folder
         buildPhase: resources
     info:
@@ -65,3 +70,5 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.livingblob.app.widget
         APPLICATION_EXTENSION_API_ONLY: "YES"
+    dependencies:
+      - package: ClockHandKit
