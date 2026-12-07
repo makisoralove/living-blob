@@ -1,0 +1,67 @@
+# XcodeGen spec. GitHub Actions runs `xcodegen generate` and builds an unsigned IPA.
+name: LivingBlob
+
+options:
+  bundleIdPrefix: com.livingblob
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    # Unsigned build; Sideloadly signs it with your own Apple ID.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  LivingBlob:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: Web
+        type: folder
+        buildPhase: resources
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Living Blob
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.livingblob.app
+    dependencies:
+      - target: LivingBlobWidget
+        embed: true
+
+  LivingBlobWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - path: Poses
+        type: folder
+        buildPhase: resources
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Living Blob
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.livingblob.app.widget
+        APPLICATION_EXTENSION_API_ONLY: "YES"
