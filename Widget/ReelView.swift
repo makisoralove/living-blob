@@ -43,10 +43,12 @@ final class UIImageBox {
 
 // MARK: - Window slices
 
-/// One filled pie slice per window. Seconds [s, e) of the period sit at angles
+/// One filled ring slice per window. Seconds [s, e) of the period sit at angles
 /// [-90 - e*360/P, -90 - s*360/P]; the room is at the top of the circle, `radius` away from its centre.
-/// The outer edge is a polygon with corners at most 30 degrees apart, pushed 2,500 pt beyond the room so
-/// the straight segments never cut into it (checked numerically: same result as an exact circle).
+/// The slice runs from 400 pt inside the room to 2,500 pt outside it, with corners at most 30 degrees
+/// apart, so its straight edges never cut into the room (checked numerically against an exact circle).
+/// Being a thin band, a slice's bounds only reach the room while its window is near, which lets the
+/// renderer skip sprites that are not showing.
 struct SliceWindows: Shape {
     let wins: [[Double]]
     let period: Double
@@ -56,16 +58,21 @@ struct SliceWindows: Shape {
         var p = Path()
         let c = CGPoint(x: rect.midX, y: rect.midY)
         let outer = radius + 2500
+        let inner = radius - 400
         for w in wins where w.count == 2 {
             let a0 = -90.0 - 360.0 * w[1] / period
             let a1 = -90.0 - 360.0 * w[0] / period
             let span = a1 - a0
             guard span > 0 else { continue }
             let steps = max(1, Int((span / 30.0).rounded(.up)))
-            p.move(to: c)
             for k in 0...steps {
                 let a = (a0 + span * Double(k) / Double(steps)) * Double.pi / 180
-                p.addLine(to: CGPoint(x: c.x + CGFloat(outer * cos(a)), y: c.y + CGFloat(outer * sin(a))))
+                let pt = CGPoint(x: c.x + CGFloat(outer * cos(a)), y: c.y + CGFloat(outer * sin(a)))
+                if k == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            }
+            for k in stride(from: steps, through: 0, by: -1) {
+                let a = (a0 + span * Double(k) / Double(steps)) * Double.pi / 180
+                p.addLine(to: CGPoint(x: c.x + CGFloat(inner * cos(a)), y: c.y + CGFloat(inner * sin(a))))
             }
             p.closeSubpath()
         }

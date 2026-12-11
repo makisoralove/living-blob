@@ -35,6 +35,38 @@ struct TapIntent: AppIntent {
     }
 }
 
+// MARK: - Settings (long-press the widget > Edit Widget)
+
+enum Smoothness: String, AppEnum {
+    case smooth, normal, saver
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Smoothness"
+    static var caseDisplayRepresentations: [Smoothness: DisplayRepresentation] = [
+        .smooth: "Smooth (30 fps)",
+        .normal: "Normal (15 fps)",
+        .saver: "Light (10 fps)",
+    ]
+
+    /// Frames per second of the blob's animation. Lower rates draw fewer layers at once.
+    var fps: Int {
+        switch self {
+        case .smooth: return 30
+        case .normal: return 15
+        case .saver: return 10
+        }
+    }
+}
+
+struct BlobSettings: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Living Blob"
+    static var description = IntentDescription("How smoothly the blob moves. Pick a lower rate if your Home Screen feels slow.")
+
+    @Parameter(title: "Smoothness", default: .smooth)
+    var smoothness: Smoothness
+
+    init() {}
+}
+
 // MARK: - Timeline
 
 struct BlobEntry: TimelineEntry {
@@ -42,23 +74,22 @@ struct BlobEntry: TimelineEntry {
     let reel: Reel?
 }
 
-struct BlobProvider: TimelineProvider {
+struct BlobProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> BlobEntry {
         BlobEntry(date: Date(), reel: nil)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (BlobEntry) -> Void) {
+    func snapshot(for configuration: BlobSettings, in context: Context) async -> BlobEntry {
         if context.isPreview {
-            completion(BlobEntry(date: Date(), reel: nil))
-            return
+            return BlobEntry(date: Date(), reel: nil)
         }
-        let reels = Planner.run(now: Date().timeIntervalSince1970, persist: false)
-        completion(BlobEntry(date: Date(), reel: reels.first))
+        let reels = Planner.run(now: Date().timeIntervalSince1970, persist: false, fps: configuration.smoothness.fps)
+        return BlobEntry(date: Date(), reel: reels.first)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<BlobEntry>) -> Void) {
+    func timeline(for configuration: BlobSettings, in context: Context) async -> Timeline<BlobEntry> {
         let now = Date().timeIntervalSince1970
-        let reels = Planner.run(now: now)
+        let reels = Planner.run(now: now, fps: configuration.smoothness.fps)
         var entries: [BlobEntry] = []
         for (i, reel) in reels.enumerated() {
             let t = i == 0 ? min(reel.t, now) : reel.t
@@ -66,10 +97,9 @@ struct BlobProvider: TimelineProvider {
         }
         if entries.isEmpty {
             entries.append(BlobEntry(date: Date(), reel: nil))
-            completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(60))))
-            return
+            return Timeline(entries: entries, policy: .after(Date().addingTimeInterval(60)))
         }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        return Timeline(entries: entries, policy: .atEnd)
     }
 }
 
@@ -141,7 +171,7 @@ struct BlobWidget: Widget {
     static let kind = "LivingBlobWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: Self.kind, provider: BlobProvider()) { entry in
+        AppIntentConfiguration(kind: Self.kind, intent: BlobSettings.self, provider: BlobProvider()) { entry in
             BlobView(entry: entry)
                 .containerBackground(for: .widget) { Color(red: 0.30, green: 0.08, blue: 0.13) }
         }

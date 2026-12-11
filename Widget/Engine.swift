@@ -102,12 +102,12 @@ enum Planner {
     private static let stateKey = "plannerState"
 
     /// Plans the next few minutes. With `persist == false` nothing is saved (gallery previews).
-    static func run(now: Double, persist: Bool = true) -> [Reel] {
+    static func run(now: Double, persist: Bool = true, fps: Int = 30) -> [Reel] {
         // The JavaScript engine and the parsed manifest are freed as soon as planning is done.
-        autoreleasepool { plan(now: now, persist: persist) }
+        autoreleasepool { plan(now: now, persist: persist, fps: fps) }
     }
 
-    private static func plan(now: Double, persist: Bool) -> [Reel] {
+    private static func plan(now: Double, persist: Bool, fps: Int) -> [Reel] {
         guard let js = Assets.text("planner.js"), let manifest = Assets.text("manifest.json"),
               let ctx = JSContext() else {
             return []
@@ -121,7 +121,7 @@ enum Planner {
         let taps = persist ? TapStore.take(now: now) : []
         let tapsJSON = (try? JSONSerialization.data(withJSONObject: taps)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         let tz = TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: now))
-        let input = "{\"now\":\(now),\"tz\":\(tz),\"taps\":\(tapsJSON),\"state\":\(state)}"
+        let input = "{\"now\":\(now),\"tz\":\(tz),\"fps\":\(fps),\"taps\":\(tapsJSON),\"state\":\(state)}"
 
         guard let out = ctx.objectForKeyedSubscript("plan")?.call(withArguments: [input])?.toString(),
               let data = out.data(using: .utf8),
