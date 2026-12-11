@@ -22,9 +22,7 @@ struct TapIntent: AppIntent {
     @Parameter(title: "Spot")
     var spot: Int
 
-    init() {
-        spot = 0
-    }
+    init() {}
 
     init(spot: Int) {
         self.spot = spot
