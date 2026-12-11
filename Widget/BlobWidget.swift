@@ -38,10 +38,11 @@ struct TapIntent: AppIntent {
 // MARK: - Settings (long-press the widget > Edit Widget)
 
 enum Smoothness: String, AppEnum {
-    case smooth, normal, saver
+    case ultra, smooth, normal, saver
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Smoothness"
     static var caseDisplayRepresentations: [Smoothness: DisplayRepresentation] = [
+        .ultra: "Ultra (60 fps)",
         .smooth: "Smooth (30 fps)",
         .normal: "Normal (15 fps)",
         .saver: "Light (10 fps)",
@@ -50,6 +51,7 @@ enum Smoothness: String, AppEnum {
     /// Frames per second of the blob's animation. Lower rates draw fewer layers at once.
     var fps: Int {
         switch self {
+        case .ultra: return 60
         case .smooth: return 30
         case .normal: return 15
         case .saver: return 10
@@ -61,7 +63,7 @@ struct BlobSettings: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Living Blob"
     static var description = IntentDescription("How smoothly the blob moves. Pick a lower rate if your Home Screen feels slow.")
 
-    @Parameter(title: "Smoothness", default: .smooth)
+    @Parameter(title: "Smoothness", default: .ultra)
     var smoothness: Smoothness
 
     init() {}

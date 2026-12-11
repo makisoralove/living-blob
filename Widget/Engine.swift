@@ -102,7 +102,7 @@ enum Planner {
     private static let stateKey = "plannerState"
 
     /// Plans the next few minutes. With `persist == false` nothing is saved (gallery previews).
-    static func run(now: Double, persist: Bool = true, fps: Int = 30) -> [Reel] {
+    static func run(now: Double, persist: Bool = true, fps: Int = 60) -> [Reel] {
         // The JavaScript engine and the parsed manifest are freed as soon as planning is done.
         autoreleasepool { plan(now: now, persist: persist, fps: fps) }
     }

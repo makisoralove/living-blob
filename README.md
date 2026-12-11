@@ -25,9 +25,14 @@ floating while meditating, peeking in from the edge, naps on the floor at night 
 - `App/`: host app (full-screen page with haptics, app icon).
 - `project.yml`: XcodeGen spec; `.github/workflows/build.yml` builds an unsigned IPA on GitHub Actions.
 
+Frame rate: the blob is recorded at 60 frames per second. Long-press the widget > Edit Widget >
+Smoothness to pick Ultra (60 fps, default), Smooth (30), Normal (15) or Light (10). Lower rates use
+fewer layers, so pick one if your Home Screen feels slow or the battery drains faster.
+
 Keeping the Home Screen smooth: every sprite on screen is a masked layer that iOS redraws each frame,
-so each timeline entry holds at most 52 of them (about 40 on average) and at most 9 MB of pictures.
-Masks are plain pie-slice polygons, filters are only added to sprites that need them, frames that
-barely differ from the previous one are reused, and the widget process caps its image cache at 12 MB.
+so each timeline entry holds a capped number of them (96 at 60 fps down to 36 at 10 fps) and at most
+9 MB of pictures. Masks are thin ring slices with a few corners, filters are only added to sprites that
+need them, frames that barely differ from the previous one are reused, breathing and sleeping loops
+stay at 15 fps, and the widget process caps its image cache at 12 MB.
 
 Sideload `LivingBlob.ipa` (Releases > latest) with Sideloadly and a free Apple ID.
