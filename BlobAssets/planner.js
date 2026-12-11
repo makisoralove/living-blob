@@ -10,8 +10,8 @@ var ITEMS = ['cheese', 'duck', 'ball', 'sock', 'shoe'];
 var THINK = ['Hm.', 'Why am I gray?', 'Is that the moon?', 'I want cheese.', 'Where did I put my pocket?', 'Is the floor hot?',
   'I forgot what I forgot.', 'What is a Tuesday?'];
 var COLS = 7;
-var BUDGET = 13.5e6;        // decoded bytes of all images in one reel
-var MAXSPR = 96;            // layers per reel (each one is a masked, rotating view on the Home Screen)
+var BUDGET = 9e6;           // decoded bytes of all images in one reel (the widget process is capped near 30 MB)
+var MAXSPR = 52;            // layers per reel: each one is a masked, turning view the Home Screen redraws every frame
 var MAXREEL = 13;           // seconds of content per reel
 var SLACK = 2.2;            // extra seconds each reel keeps playing in case the next entry is late
 var PERIODS = [2.4, 3, 3.6, 4, 4.8, 5, 6, 7.2, 8, 9, 9.6, 10, 12, 14.4, 15, 16, 18];
@@ -214,7 +214,7 @@ Sim.prototype.step = function () {
     if (n < 2) o.push(['box', 5]);
     var lakeFree = !w.peel && !w.items.some(function (i) { return Math.abs(i.x - LX) < LRX + S * .2; });
     if (lakeFree) o.push(['lake', 7]);
-    o.push(['spray', 5]);
+    o.push(['spray', 3]);
     if (w.peel) o.push(['slip', 12]);
     o.push(['leave', 2]);
   }
@@ -391,7 +391,7 @@ function fillReel(R0, segs, ops, e) {
   R0.files[R0.plate] = [Math.round(MAN.room.plate_light.px[0]), Math.round(MAN.room.plate_light.px[1])];
   // bulb loop with absolute phase
   if (!dark) {
-    var bl = MAN.room.bulb, STEP = 3, n = Math.floor(bl.slots.length / STEP), bdt = bl.dt * STEP;
+    var bl = MAN.room.bulb, STEP = 4, n = Math.floor(bl.slots.length / STEP), bdt = bl.dt * STEP;
     var k0 = Math.floor(t / bdt), k1 = Math.ceil(tEnd / bdt);
     for (var k = k0; k < k1; k++) {
       var fr = bl.frames[bl.slots[(((k % n) + n) % n) * STEP]];

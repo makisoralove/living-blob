@@ -51,23 +51,24 @@ enum Assets {
         try? String(contentsOfFile: root + name, encoding: .utf8)
     }
 
-    private static var cache: [String: UIImageBox] = [:]
-    private static let lock = NSLock()
+    /// Decoded images, capped by size: a widget extension is stopped by iOS at about 30 MB, and one
+    /// reel needs at most ~9 MB of pictures, so ~12 MB of cache keeps the next reel warm without risk.
+    private static let cache: NSCache<NSString, UIImageBox> = {
+        let c = NSCache<NSString, UIImageBox>()
+        c.totalCostLimit = 12_000_000
+        return c
+    }()
 
-    /// Images are decoded lazily by UIKit; the same instance is reused for every sprite that shows it.
+    /// The same instance is reused for every sprite that shows it.
     static func image(_ name: String) -> UIImageBox? {
-        lock.lock()
-        defer { lock.unlock() }
-        if let hit = cache[name] {
+        if let hit = cache.object(forKey: name as NSString) {
             return hit
-        }
-        if cache.count > 260 {
-            cache.removeAll()
         }
         guard let img = UIImageBox.load(root + name) else {
             return nil
         }
-        cache[name] = img
+        let px = img.image.size.width * img.image.scale * img.image.size.height * img.image.scale
+        cache.setObject(img, forKey: name as NSString, cost: Int(px * 4))
         return img
     }
 }
@@ -102,6 +103,11 @@ enum Planner {
 
     /// Plans the next few minutes. With `persist == false` nothing is saved (gallery previews).
     static func run(now: Double, persist: Bool = true) -> [Reel] {
+        // The JavaScript engine and the parsed manifest are freed as soon as planning is done.
+        autoreleasepool { plan(now: now, persist: persist) }
+    }
+
+    private static func plan(now: Double, persist: Bool) -> [Reel] {
         guard let js = Assets.text("planner.js"), let manifest = Assets.text("manifest.json"),
               let ctx = JSContext() else {
             return []

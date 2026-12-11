@@ -5,8 +5,10 @@
 //  Draws one timeline entry ("reel"). WidgetKit renders a still picture, but the private clock-hand
 //  rotation effect (rebuilt by ClockHandKit) keeps turning views by the current time:
 //
-//  * Visibility windows: every sprite is masked by arcs of a huge ring. The ring turns once per reel
-//    period P, so an arc covering seconds [s, e) of the reel shows the sprite only during that time.
+//  * Visibility windows: every sprite is masked by thin pie slices of a huge circle (radius ~18,000 pt).
+//    The circle turns once per reel period P, so a slice covering seconds [s, e) of the reel shows the
+//    sprite only during that time. Slices are plain filled polygons with a handful of corners (much
+//    cheaper to draw every frame than stroked arcs of that size).
 //    This is how frames of an animation follow each other (same idea as giljihun/KeyringWidget and
 //    hhowell116/gif-widget, both MIT).
 //  * Walking: a walker hangs on an arm about 120,000 pt long that turns once every few hours, so
@@ -39,9 +41,13 @@ final class UIImageBox {
     }
 }
 
-// MARK: - Ring arcs
+// MARK: - Window slices
 
-struct ArcWindows: Shape {
+/// One filled pie slice per window. Seconds [s, e) of the period sit at angles
+/// [-90 - e*360/P, -90 - s*360/P]; the room is at the top of the circle, `radius` away from its centre.
+/// The outer edge is a polygon with corners at most 30 degrees apart, pushed 2,500 pt beyond the room so
+/// the straight segments never cut into it (checked numerically: same result as an exact circle).
+struct SliceWindows: Shape {
     let wins: [[Double]]
     let period: Double
     let radius: Double
@@ -49,13 +55,19 @@ struct ArcWindows: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         let c = CGPoint(x: rect.midX, y: rect.midY)
+        let outer = radius + 2500
         for w in wins where w.count == 2 {
-            // seconds [s, e) of the period sit at angles [-90 - e*360/P, -90 - s*360/P]
             let a0 = -90.0 - 360.0 * w[1] / period
             let a1 = -90.0 - 360.0 * w[0] / period
-            let r0 = a0 * Double.pi / 180
-            p.move(to: CGPoint(x: c.x + CGFloat(radius * cos(r0)), y: c.y + CGFloat(radius * sin(r0))))
-            p.addArc(center: c, radius: CGFloat(radius), startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
+            let span = a1 - a0
+            guard span > 0 else { continue }
+            let steps = max(1, Int((span / 30.0).rounded(.up)))
+            p.move(to: c)
+            for k in 0...steps {
+                let a = (a0 + span * Double(k) / Double(steps)) * Double.pi / 180
+                p.addLine(to: CGPoint(x: c.x + CGFloat(outer * cos(a)), y: c.y + CGFloat(outer * sin(a))))
+            }
+            p.closeSubpath()
         }
         return p
     }
@@ -78,8 +90,7 @@ struct WindowMask: ViewModifier {
             let radius = span * 50
             let alpha = 360.0 * (fmod(ref, period) / period)
             content.mask(alignment: .topLeading) {
-                ArcWindows(wins: win, period: period, radius: radius)
-                    .stroke(style: StrokeStyle(lineWidth: CGFloat(span * 1.5), lineCap: .butt))
+                SliceWindows(wins: win, period: period, radius: radius)
                     .frame(width: designW, height: designH)
                     .rotationEffect(.degrees(-alpha))
                     .clockHandRotationEffect(period: .custom(period), in: .gmt)
@@ -115,14 +126,32 @@ struct SpriteView: View {
         if let box = Assets.image(s.f) {
             Image(uiImage: box.image)
                 .resizable()
-                .interpolation(.high)
+                .interpolation(.medium)
                 .fullColorInWidget()
                 .frame(width: CGFloat(s.w), height: CGFloat(s.h))
-                .scaleEffect(x: (s.fl ?? 0) == 1 ? -1 : 1, y: 1)
-                .colorMultiply((s.dim ?? 0) == 1 ? Color(white: 0.17) : Color.white)
+                .modifier(Flip(on: (s.fl ?? 0) == 1))
+                .modifier(Dim(on: (s.dim ?? 0) == 1))
                 .modifier(WindowMask(win: s.win, period: period, ref: ref, ox: s.x, oy: s.y))
                 .offset(x: CGFloat(s.x), y: CGFloat(s.y))
         }
+    }
+}
+
+/// Only flipped sprites get a transform, and only dimmed ones get a colour filter: a filter on every
+/// layer would make each one an extra off-screen pass on the Home Screen.
+struct Flip: ViewModifier {
+    let on: Bool
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if on { content.scaleEffect(x: -1, y: 1) } else { content }
+    }
+}
+
+struct Dim: ViewModifier {
+    let on: Bool
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if on { content.colorMultiply(Color(white: 0.17)) } else { content }
     }
 }
 
