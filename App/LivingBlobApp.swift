@@ -28,7 +28,7 @@ struct LivingBlobApp: App {
 struct BlobScreen: View {
     var body: some View {
         ZStack {
-            Color(red: 0.063, green: 0.063, blue: 0.07).ignoresSafeArea()
+            Color(red: 0.086, green: 0.024, blue: 0.043).ignoresSafeArea()
             BlobWebView().ignoresSafeArea()
         }
         .preferredColorScheme(.dark)
@@ -67,7 +67,7 @@ struct BlobWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
-        view.backgroundColor = UIColor(red: 0.063, green: 0.063, blue: 0.07, alpha: 1)
+        view.backgroundColor = UIColor(red: 0.086, green: 0.024, blue: 0.043, alpha: 1)
         view.scrollView.backgroundColor = view.backgroundColor
         view.scrollView.isScrollEnabled = false
         view.scrollView.bounces = false

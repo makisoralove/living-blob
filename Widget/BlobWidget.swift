@@ -143,7 +143,7 @@ struct BlobWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: BlobProvider()) { entry in
             BlobView(entry: entry)
-                .containerBackground(for: .widget) { Color(red: 0.24, green: 0.24, blue: 0.26) }
+                .containerBackground(for: .widget) { Color(red: 0.30, green: 0.08, blue: 0.13) }
         }
         .configurationDisplayName("Living Blob")
         .description("A little blob that lives on your Home Screen. Poke him, tap the bulb, tap the floor.")

@@ -190,7 +190,7 @@ struct PreviewPicture: View {
                 .fullColorInWidget()
                 .frame(width: designW, height: designH)
         } else {
-            Color(red: 0.24, green: 0.24, blue: 0.26)
+            Color(red: 0.30, green: 0.08, blue: 0.13)
                 .frame(width: designW, height: designH)
         }
     }

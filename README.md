@@ -1,6 +1,6 @@
 # Living Blob
 
-A hand-drawn blob that lives in an iPhone Home Screen widget (medium size). Smooth animation needs
+A hand-drawn gray blob in a burgundy room that lives in an iPhone Home Screen widget (medium size). Smooth animation needs
 iOS 26.1 or later; taps work from iOS 17.
 
 In the widget you can poke him (he startles, squints at you, boops the glass back, gets dizzy if
