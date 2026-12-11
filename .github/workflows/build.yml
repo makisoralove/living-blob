@@ -57,7 +57,8 @@ jobs:
           zip -qry LivingBlob.ipa Payload
           unzip -l LivingBlob.ipa | tee ipa-contents.txt | tail -n 3
           grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/LivingBlobWidget$" ipa-contents.txt
-          grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/Loops/idle/00.jpg$" ipa-contents.txt
+          grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/BlobAssets/manifest.json$" ipa-contents.txt
+          grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/BlobAssets/planner.js$" ipa-contents.txt
           grep -q "Payload/LivingBlob.app/Web/pet.html$" ipa-contents.txt
 
       - name: Upload IPA artifact
