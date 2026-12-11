@@ -60,6 +60,8 @@ jobs:
           grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/BlobAssets/manifest.json$" ipa-contents.txt
           grep -q "Payload/LivingBlob.app/PlugIns/LivingBlobWidget.appex/BlobAssets/planner.js$" ipa-contents.txt
           grep -q "Payload/LivingBlob.app/Web/pet.html$" ipa-contents.txt
+          grep -q "Payload/LivingBlob.app/Assets.car$" ipa-contents.txt
+          grep -q "Payload/LivingBlob.app/AppIcon60x60@2x.png$" ipa-contents.txt || echo "note: no loose AppIcon png (icon is inside Assets.car)"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4

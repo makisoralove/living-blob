@@ -11,6 +11,7 @@ var THINK = ['Hm.', 'Why am I gray?', 'Is that the moon?', 'I want cheese.', 'Wh
   'I forgot what I forgot.', 'What is a Tuesday?'];
 var COLS = 7;
 var BUDGET = 13.5e6;        // decoded bytes of all images in one reel
+var MAXSPR = 96;            // layers per reel (each one is a masked, rotating view on the Home Screen)
 var MAXREEL = 13;           // seconds of content per reel
 var SLACK = 2.2;            // extra seconds each reel keeps playing in case the next entry is late
 var PERIODS = [2.4, 3, 3.6, 4, 4.8, 5, 6, 7.2, 8, 9, 9.6, 10, 12, 14.4, 15, 16, 18];
@@ -31,7 +32,9 @@ function rngFrom(seed) {
 }
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-function newWorld() { return { x: W / 2, face: 1, away: false, side: -1, pocket: null, items: [], peel: null, dark: false, nid: 1 }; }
+function newWorld() { return { x: W / 2, face: 1, away: false, side: -1, pocket: null, items: [], peel: null, dark: false, nid: 1, recent: [] }; }
+var GOOFS = ['bonk', 'sneeze', 'hic', 'snooze', 'stare', 'spin', 'idea', 'trip', 'balloon', 'gum', 'rain', 'plane', 'ribbon', 'noodle', 'melt',
+  'sing', 'knock', 'juggle', 'cartwheel', 'shadow', 'selfie', 'bubbles', 'yoyo', 'blep', 'zen', 'peek'];
 
 function applyOp(w, op) {
   if (op.op === 'add') { if (!w.items.some(function (i) { return i.id === op.it.id; })) w.items.push(clone(op.it)); }
@@ -78,6 +81,15 @@ Sim.prototype.clip = function (name, extra) {
   // settle the world changes of this clip now (ops are also kept for timing)
   this.ops.forEach(function (o) { if (o.t <= self.t + 1e-6 && !o.done) { applyOp(w, o); o.done = true; } });
 };
+Sim.prototype.loopClip = function (name, d) {
+  var c = MAN.clips[name], w = this.w; if (!c) return;
+  this.seg({ ty: 'clip', name: name, loop: true, x: w.x, face: w.face, t0: this.t, t1: this.t + d, say: [] });
+};
+Sim.prototype.nap = function () {
+  var c = MAN.clips.nap_loop; if (!c || !MAN.clips.nap_in) { this.clip('snooze'); return; }
+  this.ahead(S * .5); this.clip('nap_in'); this.loopClip('nap_loop', c.len * (2 + Math.floor(this.rng() * 3))); this.clip('nap_out');
+};
+Sim.prototype.ahead = function (d) { var w = this.w, x2 = w.x + w.face * d; if (x2 < KW * .45 || x2 > W - KW * .45) w.face = -w.face; };
 Sim.prototype.flush = function () { var w = this.w, self = this; this.ops.forEach(function (o) { if (!o.done) { applyOp(w, o); o.done = true; } }); };
 Sim.prototype.say = function (text, d) { var s = this.segs[this.segs.length - 1]; if (s) (s.say = s.say || []).push({ t: s.t0 + .1, text: text, d: d || 2.4 }); };
 Sim.prototype.hour = function () { var h = Math.floor(((this.t + this.tz) % 86400) / 3600); return h < 0 ? h + 24 : h; };
@@ -155,7 +167,28 @@ Sim.prototype.goof = function (g) {
   if (g === 'bonk') { if (Math.abs(w.x - W / 2) > 3) this.walkTo(W / 2); this.clip('bonk'); return; }
   if (g === 'sneeze') { var c = MAN.clips.sneeze; if (w.x + w.face * c.endDx < XMIN || w.x + w.face * c.endDx > XMAX) w.face = -w.face; this.clip('sneeze'); return; }
   if (g === 'trip') { var tx = this.freeX(); if (Math.abs(tx - w.x) < S * .8) tx = w.x < W / 2 ? W * .75 : W * .25; this.walkTo((w.x + tx) / 2); this.clip('trip'); return; }
-  this.clip(g === 'spin' ? 'spin' : g);
+  if (!MAN.clips[g]) { this.clip('bonk'); return; }
+  if (g === 'knock' || g === 'blep' || g === 'plane') { if (w.x < W * .3 || w.x > W * .7) this.walkTo(this.r(W * .38, W * .62)); }
+  else if (g === 'noodle') { if (Math.abs(w.x - BX) > 3) this.walkTo(BX); }
+  else if (g === 'peek') {
+    var sd = w.x > W / 2 ? 1 : -1, xp = sd > 0 ? W - KW * .6 : KW * .6;
+    this.walkTo(xp); w.face = sd;
+  }
+  else if (g === 'rain' || g === 'shadow') this.ahead(S * .62);
+  else if (g === 'cartwheel') this.ahead(S * 1.15);
+  else if (g === 'ribbon') this.ahead(S * 1.25);
+  else if (g === 'bubbles') this.ahead(S * 1.0);
+  else if (g === 'yoyo') this.ahead(S * .8);
+  else if (g === 'balloon') this.ahead(S * .5);
+  this.clip(g);
+};
+Sim.prototype.pickGoof = function () {
+  var w = this.w, rec = w.recent || [], self = this;
+  var pool = GOOFS.filter(function (g) { return MAN.clips[g] && rec.indexOf(g) < 0; });
+  if (!pool.length) pool = GOOFS.filter(function (g) { return MAN.clips[g]; });
+  var g = this.pick(pool);
+  rec.push(g); while (rec.length > 8) rec.shift(); w.recent = rec;
+  return g;
 };
 Sim.prototype.step = function () {
   var w = this.w, self = this;
@@ -173,9 +206,9 @@ Sim.prototype.step = function () {
   if (w.items.length && (w.items.length >= 2 || n >= 3)) { this.tidy(); return; }
   var night = (function (h) { return h >= 23 || h < 6; })(this.hour());
   var o;
-  if (night) o = [['snooze', 30], ['fid_yawn', 14], ['fid_stretch', 8], ['think', 6], ['walk', 6], ['rest', 40]];
+  if (night) o = [['nap', 26], ['snooze', 16], ['fid_yawn', 12], ['fid_stretch', 6], ['think', 5], ['walk', 6], ['zen', 4], ['rest', 30]];
   else {
-    o = [['walk', 11], ['reach', 7], ['fid', 15], ['think', 4], ['goof', 22]];
+    o = [['walk', 10], ['reach', 6], ['fid', 13], ['think', 4], ['goof', 44], ['nap', 2]];
     if (n < 2) o.push(['fetch', 15]);
     if (!w.peel && w.items.length < 2) o.push(['banana', 6]);
     if (n < 2) o.push(['box', 5]);
@@ -194,7 +227,9 @@ Sim.prototype.step = function () {
   else if (ch === 'reach') { this.walkTo(BX); this.clip('reach'); }
   else if (ch === 'fid') this.clip('fid_' + this.pick(['hop', 'wiggle', 'yawn', 'look', 'stretch', 'dance', 'wave']));
   else if (ch === 'think') { this.clip('think'); this.say(this.pick(THINK), 2.3); }
-  else if (ch === 'goof') this.goof(this.pick(['bonk', 'sneeze', 'hic', 'snooze', 'stare', 'spin', 'idea', 'trip']));
+  else if (ch === 'goof') this.goof(this.pickGoof());
+  else if (ch === 'nap') this.nap();
+  else if (ch === 'zen') this.clip('zen');
   else if (ch === 'fetch') this.fetch(this.pick(ITEMS));
   else if (ch === 'banana') this.fetch('banana');
   else if (ch === 'box') this.fetch('box');
@@ -274,18 +309,21 @@ Reel.prototype.clipFrames = function (name, cs, a, b, x, face, loop) {
   for (var k = k0; k < k1; k++) {
     var idx = loop ? ((k % n) + n) % n : k;
     if (idx < 0 || idx >= n) continue;
-    var si = c.slots[idx]; if (si < 0) continue;
-    var s = Math.max(a, cs + k * dt), e = Math.min(b, cs + (k + 1) * dt);
-    this.put(framePlace(c.frames[si], x, face), this.rel(s), this.rel(e));
+    var si = c.slots[idx]; if (si == null || si === -1) continue;
+    var s = Math.max(a, cs + k * dt), e = Math.min(b, cs + (k + 1) * dt), list = typeof si === 'number' ? [si] : si;
+    for (var q = 0; q < list.length; q++) this.put(framePlace(c.frames[list[q]], x, face), this.rel(s), this.rel(e));
   }
 };
 Reel.prototype.word = function (text, cx, cy, ts) {
   var wd = MAN.words[text]; if (!wd) return;
   var mw = 0; wd.frames.forEach(function (f) { mw = Math.max(mw, f.r[2]); });
-  var half = mw / 2.4, x = clamp(cx, 4 + half, W - 4 - half), y = Math.max(4 + 12, cy);
-  for (var k = 0; k < wd.slots.length; k++) {
+  // keep the word inside the room while it is fully visible (it floats up and fades in its last third)
+  var top = 0; for (var q = 0; q <= 10 && q < wd.slots.length; q++) if (wd.slots[q] >= 0) top = Math.min(top, wd.frames[wd.slots[q]].r[1]);
+  var half = mw / 2.4, x = clamp(cx, 4 + half, W - 4 - half), y = Math.max(3 - top, cy);
+  // every other frame: words read the same at 7.5 fps and cost half the layers
+  for (var k = 0; k < wd.slots.length; k += 2) {
     var si = wd.slots[k]; if (si < 0) continue;
-    var fr = wd.frames[si], s = ts + k * wd.dt, e = s + wd.dt;
+    var fr = wd.frames[si], s = ts + k * wd.dt, e = s + 2 * wd.dt;
     if (e <= this.t || s >= this.t + this.P) continue;
     this.put({ f: fr.f, x: +(x + fr.r[0]).toFixed(2), y: +(y + fr.r[1]).toFixed(2), w: fr.r[2], h: fr.r[3], fl: 0, px: fr.px },
       this.rel(Math.max(s, this.t)), this.rel(Math.min(e, this.t + this.P)), { z: 2 });
@@ -307,12 +345,15 @@ Reel.prototype.walker = function (seg, a, b) {
   var dir = seg.x1 >= seg.x0 ? 1 : -1, xm = dir > 0 ? seg.x0 : W - seg.x0;
   var cyc = c.len, sprites = {};
   for (var k = 0; k < c.slots.length; k++) {
-    var si = c.slots[k]; if (si < 0) continue;
-    var pl = framePlace(c.frames[si], xm, 1);
-    var key = pl.f + '|' + pl.x;
-    if (!sprites[key]) sprites[key] = { f: pl.f, x: pl.x, y: pl.y, w: pl.w, h: pl.h, fl: 0, win: [] };
-    sprites[key].win.push([k * c.dt, (k + 1) * c.dt]);
-    this.files[pl.f] = pl.px;
+    var si = c.slots[k]; if (si == null || si === -1) continue;
+    var list = typeof si === 'number' ? [si] : si;
+    for (var q = 0; q < list.length; q++) {
+      var pl = framePlace(c.frames[list[q]], xm, 1);
+      var key = pl.f + '|' + pl.x + '|' + pl.y;
+      if (!sprites[key]) sprites[key] = { f: pl.f, x: pl.x, y: pl.y, w: pl.w, h: pl.h, fl: 0, win: [] };
+      sprites[key].win.push([k * c.dt, (k + 1) * c.dt]);
+      this.files[pl.f] = pl.px;
+    }
   }
   var list = Object.keys(sprites).map(function (k) { var s = sprites[k]; s.win = mergeWins(s.win, cyc); return s; });
   var Pw = seg.v < V_WALK * .8 ? PW_PUSH : PW_WALK;
@@ -321,6 +362,8 @@ Reel.prototype.walker = function (seg, a, b) {
     win: [[+this.rel(a).toFixed(4), +this.rel(b).toFixed(4)]], dim: seg.spr.indexOf('dark') >= 0 ? 0 : 0 });
 };
 Reel.prototype.bytes = function () { var t = 0; for (var f in this.files) t += imgBytes(this.files[f]); return t; };
+Reel.prototype.count = function () { var n = this.walkers.reduce(function (a, w) { return a + w.sprites.length; }, 0); for (var k in this.sp) n++; return n; };
+Reel.prototype.over = function () { return this.bytes() > BUDGET || this.count() > MAXSPR; };
 Reel.prototype.out = function () {
   var self = this, sprites = [];
   for (var k in this.sp) { var s = this.sp[k]; s.win = mergeWins(s.win, this.P); if (s.win.length) sprites.push(s); }
@@ -384,8 +427,8 @@ function fillReel(R0, segs, ops, e) {
   if (last && e < tEnd) {
     var sl = last;
     if (sl.ty === 'clip' && sl.t1 > e + 1e-6) {
-      var cEnd = Math.min(sl.t1, e + 1.0);
-      drawSeg(R0, sl, e, cEnd);
+      var cEnd = Math.min(sl.t1, e + .5);
+      drawSeg(R0, sl, e, cEnd, true);
       if (cEnd < tEnd) holdAt(R0, sl.x, sl.face, sl.w0.dark || dark, cEnd, tEnd);
     } else if (sl.ty === 'walk' && sl.t1 > e + 1e-6) drawSeg(R0, sl, e, tEnd);
     else if (sl.ty === 'idle') drawSeg(R0, sl, e, tEnd);
@@ -403,15 +446,16 @@ function worldAfter(sg) {
   return { away: true };
 }
 function holdAt(R0, x, face, dark, a, b) { R0.clipFrames(dark ? 'hold_dark' : 'hold', 0, a, b, x, face, true); }
-function drawSeg(R0, sg, a, b) {
+function drawSeg(R0, sg, a, b, slack) {
   if (sg.ty === 'idle') R0.clipFrames(sg.dark ? 'idle_dark' : 'idle', 0, a, b, sg.x, sg.face, true);
   else if (sg.ty === 'walk') R0.walker(sg, a, b);
   else if (sg.ty === 'clip') {
-    R0.clipFrames(sg.name, sg.t0, a, b, sg.x, sg.face, false);
-    var c = MAN.clips[sg.name];
-    c.events.forEach(function (ev) {
+    R0.clipFrames(sg.name, sg.t0, a, b, sg.x, sg.face, !!sg.loop);
+    var c = MAN.clips[sg.name], reps = sg.loop ? Math.ceil((sg.t1 - sg.t0) / c.len - 1e-6) : 1;
+    for (var n = 0; n < reps; n++) c.events.forEach(function (ev) {
       if (ev.k !== 'word') return;
-      var ts = sg.t0 + ev.t; if (ts + 1 < a || ts >= b) return;
+      var ts = sg.t0 + n * c.len + ev.t; if (sg.loop && ts >= sg.t1) return;
+      if (ts + 1 < a || ts >= b || (slack && ts >= a)) return;
       R0.word(ev.text, sg.x + sg.face * ev.x, GY + ev.y, ts);
     });
   }
@@ -441,7 +485,7 @@ function buildReels(segs, ops, from, to) {
       if (firstCut != null && e > firstCut + 1e-6) break;
       var P = pickPeriod(e - t + SLACK), R0 = new Reel(t, P);
       fillReel(R0, segs, ops, e);
-      if (R0.bytes() > BUDGET) break;
+      if (R0.over()) break;
       best = { e: e, R: R0 };
     }
     if (!best) {
@@ -451,7 +495,7 @@ function buildReels(segs, ops, from, to) {
       for (var it = 0; it < 14; it++) {
         var mid = (lo + hi) / 2, Pm = pickPeriod(mid + SLACK), Rm = new Reel(t, Pm);
         fillReel(Rm, segs, ops, t + mid);
-        if (Rm.bytes() > BUDGET) hi = mid; else { lo = mid; best = { e: t + mid, R: Rm }; }
+        if (Rm.over()) hi = mid; else { lo = mid; best = { e: t + mid, R: Rm }; }
       }
       if (!best) { var Pq = pickPeriod(.4 + SLACK), Rq = new Reel(t, Pq); fillReel(Rq, segs, ops, t + .4); best = { e: t + .4, R: Rq }; }
     }
@@ -490,7 +534,7 @@ function react(sim, tap, st) {
     w.face = cx >= w.x ? 1 : -1;
     if (st.tk >= 2.35) { sim.clip('fume'); st.tk = .6; }
     else if (st.tk >= 1.35) { sim.clip('dizzy'); if (st.tk > 1.6 && sim.rng() < .6) { sim.clip('miffed'); if (sim.rng() < .4) sim.say(sim.pick(['Hey!', 'Rude.', 'I was busy.']), 1.8); } }
-    else sim.clip('poke');
+    else { var pv = sim.rng(); sim.clip(pv < .3 && MAN.clips.poke2 ? 'poke2' : (pv < .55 && MAN.clips.poke3 ? 'poke3' : 'poke')); }
     sim.flush();
     return;
   }
@@ -508,7 +552,7 @@ function react(sim, tap, st) {
 function plan(input) {
   var inp = typeof input === 'string' ? JSON.parse(input) : input;
   var now = inp.now, st = inp.state || null, taps = (inp.taps || []).slice().sort(function (a, b) { return a.t - b.t; });
-  if (!st || !st.segs || st.v !== 3) st = { v: 3, seed: (Math.floor(now) % 100000) + 7, segs: [], ops: [], endWorld: newWorld(), tk: 0, tkT: 0 };
+  if (!st || !st.segs || st.v !== 4) st = { v: 4, seed: (Math.floor(now) % 100000) + 7, segs: [], ops: [], endWorld: newWorld(), tk: 0, tkT: 0 };
   st.seed = (st.seed + 1) % 2147483647;
   var rng = rngFrom(st.seed * 2654435761);
   var start = now, w;
